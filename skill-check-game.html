@@ -1,0 +1,528 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>SKILL CHECK — Repair Protocol</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Oswald:wght@400;600;700&family=JetBrains+Mono:wght@400;600;800&display=swap');
+
+  :root{
+    --rust: #d1a13a;
+    --rust-dark: #8a6a1f;
+    --ink: #14110d;
+    --panel: #1e1a14;
+    --panel-2: #262019;
+    --ok: #6fd18a;
+    --bad: #e05a4a;
+    --paper: #eae2cf;
+  }
+
+  *{ box-sizing:border-box; margin:0; padding:0; -webkit-tap-highlight-color:transparent; user-select:none; }
+
+  html,body{
+    height:100%;
+    background:
+      radial-gradient(circle at 50% 0%, #2a2318 0%, #14110d 60%),
+      repeating-linear-gradient(45deg, rgba(0,0,0,0.15) 0px, rgba(0,0,0,0.15) 2px, transparent 2px, transparent 20px);
+    color:var(--paper);
+    font-family:'Oswald', sans-serif;
+    overflow:hidden;
+    touch-action:none;
+  }
+
+  #app{
+    position:relative;
+    width:100%;
+    height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+  }
+
+  /* --- HUD --- */
+  .hud{
+    position:absolute;
+    top:0; left:0; right:0;
+    padding:18px 20px 0;
+    display:flex;
+    justify-content:space-between;
+    align-items:flex-start;
+    z-index:5;
+  }
+  .hud-block{
+    background:linear-gradient(180deg, var(--panel-2), var(--panel));
+    border:1px solid #4a3d24;
+    border-radius:4px;
+    padding:8px 14px;
+    box-shadow: inset 0 1px 0 rgba(255,255,255,0.06), 0 4px 10px rgba(0,0,0,0.5);
+  }
+  .hud-label{
+    font-size:10px;
+    letter-spacing:2px;
+    color:var(--rust);
+    font-weight:600;
+    opacity:0.85;
+  }
+  .hud-value{
+    font-family:'JetBrains Mono', monospace;
+    font-size:22px;
+    font-weight:800;
+    letter-spacing:1px;
+  }
+  .lives{ display:flex; gap:6px; margin-top:4px; }
+  .life-dot{
+    width:10px; height:10px;
+    background:var(--bad);
+    clip-path: polygon(50% 0%, 100% 38%, 82% 100%, 18% 100%, 0% 38%);
+    box-shadow:0 0 6px rgba(224,90,74,0.7);
+  }
+  .life-dot.lost{ background:#3a3226; box-shadow:none; }
+
+  /* --- stage banner --- */
+  .stage-banner{
+    font-family:'JetBrains Mono', monospace;
+    font-size:11px;
+    letter-spacing:3px;
+    color:var(--rust);
+    text-align:center;
+    margin-bottom:6px;
+    opacity:0.8;
+  }
+  .title{
+    font-family:'JetBrains Mono', monospace;
+    font-size:13px;
+    letter-spacing:4px;
+    color:var(--paper);
+    text-align:center;
+    margin-bottom:22px;
+    text-transform:uppercase;
+  }
+  .title span{ color:var(--rust); }
+
+  /* --- dial --- */
+  .dial-wrap{
+    position:relative;
+    width:min(78vw, 340px);
+    height:min(78vw, 340px);
+  }
+  canvas{ width:100%; height:100%; display:block; }
+
+  .prompt{
+    position:absolute;
+    bottom:-46px;
+    left:0; right:0;
+    text-align:center;
+    font-family:'JetBrains Mono', monospace;
+    font-size:12px;
+    letter-spacing:3px;
+    color:var(--rust);
+    animation: pulseText 1.1s ease-in-out infinite;
+  }
+  @keyframes pulseText{
+    0%,100%{ opacity:0.55; }
+    50%{ opacity:1; }
+  }
+
+  /* --- feedback flash --- */
+  .flash-text{
+    position:absolute;
+    top:50%; left:50%;
+    transform:translate(-50%,-50%) scale(0.6);
+    font-family:'JetBrains Mono', monospace;
+    font-weight:800;
+    font-size:26px;
+    letter-spacing:3px;
+    opacity:0;
+    pointer-events:none;
+    z-index:10;
+  }
+  .flash-text.show-good{
+    color:var(--ok);
+    text-shadow:0 0 20px rgba(111,209,138,0.8);
+    animation: flashPop 0.6s ease-out forwards;
+  }
+  .flash-text.show-bad{
+    color:var(--bad);
+    text-shadow:0 0 20px rgba(224,90,74,0.8);
+    animation: flashPop 0.6s ease-out forwards;
+  }
+  @keyframes flashPop{
+    0%{ opacity:0; transform:translate(-50%,-50%) scale(0.5); }
+    30%{ opacity:1; transform:translate(-50%,-50%) scale(1.15); }
+    100%{ opacity:0; transform:translate(-50%,-50%) scale(1); }
+  }
+
+  /* --- overlay screens --- */
+  .overlay{
+    position:absolute; inset:0;
+    background:rgba(10,8,5,0.92);
+    display:flex; flex-direction:column;
+    align-items:center; justify-content:center;
+    text-align:center;
+    z-index:20;
+    padding:30px;
+  }
+  .overlay h1{
+    font-family:'JetBrains Mono', monospace;
+    font-size:28px;
+    letter-spacing:3px;
+    margin-bottom:10px;
+  }
+  .overlay h1.win{ color:var(--ok); }
+  .overlay h1.lose{ color:var(--bad); }
+  .overlay p{
+    color:#b9ac8c;
+    font-size:14px;
+    letter-spacing:1px;
+    margin-bottom:26px;
+    max-width:280px;
+  }
+  .overlay .stat{
+    font-family:'JetBrains Mono', monospace;
+    font-size:15px;
+    color:var(--rust);
+    margin-bottom:4px;
+  }
+  .btn{
+    background:linear-gradient(180deg, var(--rust) 0%, var(--rust-dark) 100%);
+    color:#1c1608;
+    border:none;
+    font-family:'Oswald', sans-serif;
+    font-weight:700;
+    font-size:15px;
+    letter-spacing:2px;
+    padding:14px 38px;
+    border-radius:3px;
+    cursor:pointer;
+    box-shadow:0 4px 0 #5f4813, 0 8px 16px rgba(0,0,0,0.5);
+    transform:translateY(0);
+    transition:transform 0.08s;
+    text-transform:uppercase;
+  }
+  .btn:active{ transform:translateY(3px); box-shadow:0 1px 0 #5f4813; }
+
+  .hint{
+    position:absolute;
+    bottom:24px; left:0; right:0;
+    text-align:center;
+    font-size:11px;
+    letter-spacing:2px;
+    color:#5f5644;
+  }
+</style>
+</head>
+<body>
+
+<div id="app">
+
+  <div class="hud">
+    <div class="hud-block">
+      <div class="hud-label">TAHAP</div>
+      <div class="hud-value" id="stageVal">01</div>
+    </div>
+    <div class="hud-block" style="text-align:right;">
+      <div class="hud-label">NYAWA</div>
+      <div class="lives" id="livesRow"></div>
+    </div>
+  </div>
+
+  <div class="stage-banner" id="stageBanner">SPEED × 1.0</div>
+  <div class="title">MESIN <span>RUSAK</span> — PERBAIKI SEKARANG</div>
+
+  <div class="dial-wrap">
+    <canvas id="dial" width="340" height="340"></canvas>
+    <div class="flash-text" id="flashText"></div>
+    <div class="prompt">TEKAN DI ZONA TARGET</div>
+  </div>
+
+  <div class="hint">TAP LAYAR / SPASI UNTUK PERBAIKI</div>
+
+  <!-- start overlay -->
+  <div class="overlay" id="startOverlay">
+    <h1>SKILL CHECK</h1>
+    <p>Jarum akan berputar mengelilingi lingkaran. Tekan tepat saat jarum berada di zona putih. Setiap berhasil, putaran makin cepat dan zona makin sempit. Meleset 3 kali = gagal.</p>
+    <button class="btn" id="startBtn">MULAI</button>
+  </div>
+
+  <!-- end overlay -->
+  <div class="overlay" id="endOverlay" style="display:none;">
+    <h1 id="endTitle">GAGAL</h1>
+    <div class="stat" id="endStage">Tahap tercapai: 1</div>
+    <div class="stat" id="endStreak">Perbaikan sukses: 0</div>
+    <p></p>
+    <button class="btn" id="retryBtn">ULANGI</button>
+  </div>
+
+</div>
+
+<script>
+(function(){
+  const canvas = document.getElementById('dial');
+  const ctx = canvas.getContext('2d');
+  const size = canvas.width;
+  const cx = size/2, cy = size/2, radius = size/2 - 18;
+
+  const stageVal = document.getElementById('stageVal');
+  const stageBanner = document.getElementById('stageBanner');
+  const livesRow = document.getElementById('livesRow');
+  const flashText = document.getElementById('flashText');
+  const startOverlay = document.getElementById('startOverlay');
+  const endOverlay = document.getElementById('endOverlay');
+  const endTitle = document.getElementById('endTitle');
+  const endStage = document.getElementById('endStage');
+  const endStreak = document.getElementById('endStreak');
+  const startBtn = document.getElementById('startBtn');
+  const retryBtn = document.getElementById('retryBtn');
+
+  const MAX_LIVES = 3;
+
+  let state = {
+    running:false,
+    angle: -Math.PI/2,      // needle angle, start at top
+    speed: 0.018,           // radians per frame
+    zoneStart: 0,           // radians
+    zoneWidth: Math.PI/2.6, // radians, target zone width
+    stage: 1,
+    lives: MAX_LIVES,
+    successCount: 0,
+    locked:false,           // true briefly after each hit to prevent double input
+  };
+
+  function randomizeZone(){
+    // place zone at random angle around the circle
+    state.zoneStart = Math.random() * Math.PI * 2;
+  }
+
+  function normalizeAngle(a){
+    a = a % (Math.PI*2);
+    if(a < 0) a += Math.PI*2;
+    return a;
+  }
+
+  function isInZone(){
+    const a = normalizeAngle(state.angle + Math.PI/2); // align to drawing convention
+    let zStart = normalizeAngle(state.zoneStart);
+    let zEnd = normalizeAngle(state.zoneStart + state.zoneWidth);
+    if(zStart < zEnd){
+      return a >= zStart && a <= zEnd;
+    } else {
+      return a >= zStart || a <= zEnd;
+    }
+  }
+
+  function updateLivesUI(){
+    livesRow.innerHTML = '';
+    for(let i=0;i<MAX_LIVES;i++){
+      const d = document.createElement('div');
+      d.className = 'life-dot' + (i < state.lives ? '' : ' lost');
+      livesRow.appendChild(d);
+    }
+  }
+
+  function updateStageUI(){
+    stageVal.textContent = String(state.stage).padStart(2,'0');
+    const mult = (state.speed / 0.018).toFixed(1);
+    stageBanner.textContent = 'SPEED × ' + mult;
+  }
+
+  function flash(good){
+    flashText.textContent = good ? 'PERBAIKI!' : 'MELESET!';
+    flashText.className = 'flash-text ' + (good ? 'show-good' : 'show-bad');
+    // restart animation
+    void flashText.offsetWidth;
+    flashText.classList.add(good ? 'show-good' : 'show-bad');
+  }
+
+  function draw(){
+    ctx.clearRect(0,0,size,size);
+
+    // outer housing ring
+    const grad = ctx.createRadialGradient(cx,cy,radius-30,cx,cy,radius+14);
+    grad.addColorStop(0,'#3a3020');
+    grad.addColorStop(1,'#161208');
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius+14,0,Math.PI*2);
+    ctx.fillStyle = grad;
+    ctx.fill();
+
+    // base ring (dark track)
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius,0,Math.PI*2);
+    ctx.strokeStyle = '#2c2416';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    // target zone arc
+    const zStart = state.zoneStart - Math.PI/2;
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius, zStart, zStart + state.zoneWidth);
+    ctx.strokeStyle = '#eae2cf';
+    ctx.lineWidth = 14;
+    ctx.lineCap = 'butt';
+    ctx.shadowColor = 'rgba(234,226,207,0.6)';
+    ctx.shadowBlur = 10;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    // black cap segments to look like the reference image (small dark tick marks on edges)
+    ctx.beginPath();
+    ctx.arc(cx,cy,radius, zStart-0.03, zStart);
+    ctx.strokeStyle = '#0c0a06';
+    ctx.lineWidth = 14;
+    ctx.stroke();
+
+    // tick marks around circle
+    ctx.save();
+    ctx.translate(cx,cy);
+    for(let i=0;i<48;i++){
+      const a = (i/48)*Math.PI*2;
+      ctx.save();
+      ctx.rotate(a);
+      ctx.beginPath();
+      ctx.moveTo(radius-9, 0);
+      ctx.lineTo(radius-3, 0);
+      ctx.strokeStyle = 'rgba(209,161,58,0.35)';
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+      ctx.restore();
+    }
+    ctx.restore();
+
+    // center hub
+    ctx.beginPath();
+    ctx.arc(cx,cy, radius-40, 0, Math.PI*2);
+    const hubGrad = ctx.createLinearGradient(cx,cy-radius+40,cx,cy+radius-40);
+    hubGrad.addColorStop(0,'#2b2417');
+    hubGrad.addColorStop(1,'#171208');
+    ctx.fillStyle = hubGrad;
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = '#4a3d24';
+    ctx.stroke();
+
+    // repair icon in center (simple bracket like reference)
+    ctx.strokeStyle = '#eae2cf';
+    ctx.lineWidth = 6;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx-26, cy-14);
+    ctx.lineTo(cx-26, cy+10);
+    ctx.lineTo(cx+26, cy+10);
+    ctx.lineTo(cx+26, cy-14);
+    ctx.stroke();
+
+    // needle
+    const needleAngle = state.angle;
+    const nx = cx + Math.cos(needleAngle) * (radius - 6);
+    const ny = cy + Math.sin(needleAngle) * (radius - 6);
+    ctx.beginPath();
+    ctx.moveTo(cx,cy);
+    ctx.lineTo(nx,ny);
+    ctx.strokeStyle = '#e05a4a';
+    ctx.lineWidth = 3;
+    ctx.shadowColor = 'rgba(224,90,74,0.8)';
+    ctx.shadowBlur = 8;
+    ctx.stroke();
+    ctx.shadowBlur = 0;
+
+    ctx.beginPath();
+    ctx.arc(cx,cy,6,0,Math.PI*2);
+    ctx.fillStyle = '#e05a4a';
+    ctx.fill();
+  }
+
+  let rafId;
+  function loop(){
+    if(state.running){
+      state.angle += state.speed;
+      draw();
+    }
+    rafId = requestAnimationFrame(loop);
+  }
+
+  function nextStage(){
+    state.stage++;
+    state.successCount++;
+    // increase difficulty: faster speed, smaller zone (clamped)
+    state.speed = Math.min(state.speed * 1.12, 0.11);
+    state.zoneWidth = Math.max(state.zoneWidth * 0.90, Math.PI/12);
+    randomizeZone();
+    updateStageUI();
+  }
+
+  function loseLife(){
+    state.lives--;
+    updateLivesUI();
+    if(state.lives <= 0){
+      endGame(false);
+    }
+  }
+
+  function attemptHit(){
+    if(!state.running || state.locked) return;
+    state.locked = true;
+    setTimeout(()=>{ state.locked = false; }, 180);
+
+    if(isInZone()){
+      flash(true);
+      nextStage();
+    } else {
+      flash(false);
+      loseLife();
+    }
+  }
+
+  function endGame(won){
+    state.running = false;
+    endTitle.textContent = won ? 'SEMUA TAHAP SELESAI' : 'PERBAIKAN GAGAL';
+    endTitle.className = won ? 'win' : 'lose';
+    endStage.textContent = 'Tahap tercapai: ' + state.stage;
+    endStreak.textContent = 'Perbaikan sukses: ' + state.successCount;
+    endOverlay.style.display = 'flex';
+  }
+
+  function resetGame(){
+    state.running = true;
+    state.angle = -Math.PI/2;
+    state.speed = 0.018;
+    state.zoneWidth = Math.PI/2.6;
+    state.stage = 1;
+    state.lives = MAX_LIVES;
+    state.successCount = 0;
+    state.locked = false;
+    randomizeZone();
+    updateStageUI();
+    updateLivesUI();
+    endOverlay.style.display = 'none';
+    startOverlay.style.display = 'none';
+  }
+
+  startBtn.addEventListener('click', resetGame);
+  retryBtn.addEventListener('click', resetGame);
+
+  window.addEventListener('pointerdown', (e)=>{
+    if(startOverlay.style.display !== 'none') return;
+    if(endOverlay.style.display !== 'none') return;
+    attemptHit();
+  });
+  window.addEventListener('keydown', (e)=>{
+    if(e.code === 'Space'){
+      e.preventDefault();
+      if(startOverlay.style.display !== 'none'){ resetGame(); return; }
+      if(endOverlay.style.display !== 'none'){ resetGame(); return; }
+      attemptHit();
+    }
+  });
+
+  randomizeZone();
+  updateStageUI();
+  updateLivesUI();
+  draw();
+  loop();
+})();
+</script>
+
+</body>
+</html>
